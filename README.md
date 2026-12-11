@@ -8,7 +8,7 @@
 
 [![Forge Neo](https://img.shields.io/badge/Forge-Neo-blue)](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo)
 [![Gradio](https://img.shields.io/badge/Gradio-4.40.0-orange)](https://gradio.app/)
-[![Version](https://img.shields.io/badge/Version-0.2.1-brightgreen)](https://github.com/eduardoabreu81/iris-3b-forge-neo)
+[![Version](https://img.shields.io/badge/Version-0.3.0-brightgreen)](https://github.com/eduardoabreu81/iris-3b-forge-neo)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-green.svg)](LICENSE)
 
 > **Extension for [Stable Diffusion WebUI Forge - Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo)**
@@ -34,6 +34,11 @@ Generate with **[Iris 3B](https://huggingface.co/speridlabs/iris-3b)** inside Fo
 ---
 
 ## 🆕 What's New
+
+### v0.3.0 - Forge Neo's New Presets
+
+- **Works with Forge Neo's new UI presets** - after Forge Neo's [presets update](https://github.com/Haoming02/sd-webui-forge-classic/pull/1680) the extension stayed disabled; it now loads on the new Forge Neo and on older ones. The preset is now called **Iris 3B** and shows in Forge's **Presets Editor**, where you can change it or save your own variants
+- **Base and Turbo suggestions for Model Profiles** - with [Model Profiles](https://github.com/eduardoabreu81/sd-model-profiles-neo) installed, a **Base** profile (Iris DPM++ 2M, Iris, 50 steps, CFG 3) and a **Turbo** profile for the Turbo checkpoint (LCM, Iris Turbo, 4 steps, CFG 1) are suggested
 
 ### v0.2.1 - Works Alongside Other Extensions
 
