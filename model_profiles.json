@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "profiles": [
+    {"preset": "iris", "name": "Base", "values": {"sampler": "Iris DPM++ 2M", "scheduler": "Iris", "steps": 50, "cfg": 3.0}},
+    {"preset": "iris", "name": "Turbo", "values": {"sampler": "LCM", "scheduler": "Iris Turbo", "steps": 4, "cfg": 1.0}}
+  ]
+}

@@ -1,12 +1,17 @@
 # Iris 3B support for Forge Neo
-# An "iris" UI preset, added at runtime: PresetArch gains a member and the preset's options are registered through
-# Forge Neo's own presets.register, so they match every other preset. Same mechanism as the MiniMax H3 extension.
+# An "iris" UI preset, added at runtime, in whichever preset system the installed Forge Neo has:
+#   - the preset registry (Forge Neo's presets rewrite): presets are JSON files, and an extension adds an architecture
+#     with register_arch from on_ui_settings, since Forge clears them before every UI build. The preset then shows in
+#     the Presets Editor, where the user can change it (user.json keeps the changes);
+#   - before it: PresetArch gains a member and the preset's options are registered through Forge Neo's own
+#     presets.register, so they match every other preset. Same mechanism as the MiniMax H3 extension.
 
 from enum import Enum
 
 from modules_forge import presets
 
 PRESET = "iris"
+NAME = "Iris 3B"  # the preset's name in the registry: the UI Preset dropdown shows it
 
 # upstream's sampler (FlowDPM-Solver++ 2M) and schedule at CFG 3; upstream samples 100 steps, the ComfyUI packaging 50
 SAMPLER = "Iris DPM++ 2M"
@@ -41,13 +46,54 @@ def _is_preset_option(key: str) -> bool:
     return key.startswith(f"{PRESET}_") or key.endswith(f"_{PRESET}")
 
 
-def register() -> None:
-    arch = _add_enum_member(presets.PresetArch, PRESET)
+def uses_registry() -> bool:
+    """Whether this Forge Neo has the preset registry (register_arch) rather than the per-architecture tables."""
+    return hasattr(presets, "register_arch")
 
+
+def _sampler() -> str:
     from modules import sd_samplers
 
     # without the Iris sampler (it failed to register), Euler: exact first order on a rectified flow
-    presets.SAMPLERS[arch] = SAMPLER if SAMPLER in sd_samplers.all_samplers_map else FALLBACK_SAMPLER
+    return SAMPLER if SAMPLER in sd_samplers.all_samplers_map else FALLBACK_SAMPLER
+
+
+def preset() -> dict:
+    """The preset for register_arch: the same values in txt2img, Hires. fix and img2img; a size of 0 keeps the one on
+    screen, as in Forge's own presets."""
+    first = {"sampler": _sampler(), "scheduler": SCHEDULER, "step": STEPS, "cfg": CFG, "width": 0, "height": 0,
+             "batch_size": 1}
+    hires = {"sampler": "Use same sampler", "scheduler": "Use same scheduler", "step": STEPS, "cfg": CFG,
+             "width": 0, "height": 0}
+    return {"name": NAME, "arch": PRESET, "t2i": first, "hr": hires, "i2i": dict(first)}
+
+
+def _register_arch() -> None:
+    try:
+        if PRESET not in presets.PresetArch.choices():  # already there: Forge's own, or registered this UI build
+            presets.register_arch(PRESET, preset())
+    except Exception as e:
+        # the model still works: Iris DPM++ 2M, Iris, 50 steps, CFG 3 by hand
+        print(f"[Iris 3B] could not add the {NAME} UI preset: {e}")
+
+
+def hook() -> None:
+    """With the preset registry, register the preset at every UI build. scripts/iris.py calls this on every load of
+    the extension's scripts, a UI reload included, since Forge clears the callbacks then."""
+    if not uses_registry():
+        return
+    from modules import script_callbacks
+
+    script_callbacks.on_ui_settings(_register_arch)
+
+
+def register() -> None:
+    """The per-architecture tables of a Forge Neo without the preset registry (with it, hook() does the work)."""
+    if uses_registry():
+        return
+    arch = _add_enum_member(presets.PresetArch, PRESET)
+
+    presets.SAMPLERS[arch] = _sampler()
     presets.SCHEDULERS[arch] = SCHEDULER
     presets.STEPS[arch] = STEPS
     presets.CFG[arch] = CFG
