@@ -50,7 +50,7 @@ Generate with **[Iris 3B](https://huggingface.co/speridlabs/iris-3b)** inside Fo
 ### v0.1.0 - First Release
 
 - **Iris 3B in Forge Neo** - checkpoint and text encoder load through the usual **VAE / Text Encoder** selector.
-- **iris UI preset** - sampler, schedule, steps and CFG ready to generate.
+- **Iris 3B UI preset** - sampler, schedule, steps and CFG ready to generate.
 - **Iris schedule** - the steps the model was trained on.
 
 ---
@@ -126,7 +126,7 @@ Generate with **[Iris 3B](https://huggingface.co/speridlabs/iris-3b)** inside Fo
 | Turbo checkpoint (optional) | [`iris-3b-turbo_int8_convrot`](https://huggingface.co/eduardoabreu81/iris-3b-turbo) (3.4 GB) or `iris-3b-turbo_bf16` (6.7 GB), with the Turbo LoRA built in: LCM, Iris Turbo schedule, 4 steps, CFG 1 | `models/Stable-diffusion` |
 | Depth checkpoint (optional) | [`iris-3b-depth_bf16`](https://huggingface.co/nynxz/iris-3b) or `iris-3b-depth_int8_convrot` | `models/Stable-diffusion` |
 
-6. Pick the **iris** UI preset, the checkpoint, and the text encoder under **VAE / Text Encoder**
+6. Pick the **Iris 3B** UI preset (**iris** on an older Forge Neo), the checkpoint, and the text encoder under **VAE / Text Encoder**
 
 ---
 
