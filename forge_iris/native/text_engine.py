@@ -12,12 +12,9 @@ from backend.args import dynamic_args
 from backend.text_processing import emphasis
 from backend.text_processing._comfy import INF, SDClipModel, SDTokenizer
 
+from .text_layout import HIDDEN_LAYERS, PREFIX, SUFFIX, TEXT_LENGTH
+
 PAD = 151643
-HIDDEN_LAYERS = [2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35]
-PREFIX = ("<|im_start|>system\nDescribe the image by detailing the color, shape, size, texture, quantity, text, "
-          "spatial relationships of the objects and background:<|im_end|>\n<|im_start|>user\n")
-SUFFIX = "<|im_end|>\n<|im_start|>assistant\n"
-TEXT_LENGTH = 300
 
 
 class IrisTextEngine:

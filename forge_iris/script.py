@@ -25,7 +25,9 @@ MODE_RESTORE = "Restore x4"
 MODE_DEPTH = "Depth"
 MODES = (MODE_IMAGE, MODE_RESTORE, MODE_DEPTH)
 _TASKS = {MODE_RESTORE: tasks.RESTORE, MODE_DEPTH: tasks.DEPTH}
-_SIGMAS = {tasks.RESTORE: tasks.RESTORE_SIGMA, tasks.DEPTH: tasks.DEPTH_SIGMA}
+# on reForge (set by scripts/iris.py) pixel-space families have their own decoding and Hires. fix, and the noise and the
+# one sigma of a task go through reforge.py
+REFORGE = False
 _EXTRA_NETWORK = re.compile(r"<[^<>]+>")
 
 DEPTH_CHECKPOINT = ("[Iris 3B] Depth needs the Iris depth model as the checkpoint (iris-3b-depth_bf16 or "
@@ -41,7 +43,8 @@ def selected_kind(p) -> str | None:
     info = sd_models.get_closet_checkpoint_match(name) if name else None
     if info is None:
         # nothing to read: the model in memory is the one Forge will keep
-        return checkpoints.IRIS if getattr(p.sd_model, "is_iris", False) else None
+        family = getattr(getattr(p.sd_model, "family", None), "name", None)  # reForge's mark of the model
+        return checkpoints.IRIS if getattr(p.sd_model, "is_iris", False) or family == "Iris" else None
     return checkpoints.file_kind(info.filename)
 
 
@@ -79,6 +82,8 @@ def script_before_process(p, mode: str = MODE_IMAGE) -> None:
     # Iris LoRA formats (the Turbo LoRA, other FFN widths); in place once Forge's LoRA extension is imported
     lora.install()
 
+    if REFORGE:
+        return _prepare_task(p, task, mode) if task is not None else None
     if getattr(p, "enable_hr", False):
         return _refuse("[Iris 3B] Hires. fix is not supported yet: its latent upscale assumes a VAE, and the Iris "
                        "latent is the image itself. Generate at the target size instead.")
@@ -129,7 +134,7 @@ def _prepare_task(p, task: str, mode: str) -> None:
     p.denoising_strength = 1.0
     p.initial_noise_multiplier = 1.0
     p.sampler_name, p.scheduler = "Euler", "Automatic"
-    sigma = _SIGMAS[task]
+    sigma = tasks.SIGMAS[task]
     p.sampler_noise_scheduler_override = lambda steps: torch.tensor([sigma, 0.0])
     # Forge's extra img2img noise would add to the image-as-noise; Settings overrides apply after before_process
     p.override_settings = {**(getattr(p, "override_settings", None) or {}), "img2img_extra_noise": 0}

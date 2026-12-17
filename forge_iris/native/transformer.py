@@ -3,7 +3,8 @@
 # (see IRIS_COMMIT in native/__init__.py).
 #
 # Layers are plain torch modules: inside Forge's using_forge_operations they become Forge operations (dtype,
-# quantization, offload, LoRA), outside it they stay torch modules for CPU tests. Differences from ComfyUI-Iris:
+# quantization, offload, LoRA), outside it they stay torch modules for CPU tests. On reForge they are ComfyUI's
+# (operations, see layer()). Differences from ComfyUI-Iris:
 # Forge's attention runs through kernels.attention, the fused ck RMSNorm+RoPE path becomes the plain one (same
 # result), ComfyUI's prefetch queue is left out, and forward() runs preprocess_text itself on the raw text states
 # (ComfyUI runs it once in extra_conds; Forge has no such hook, so it runs per call, as Forge's Krea 2 text fusion).
@@ -50,6 +51,12 @@ class IrisConfig:
     pixel_num_heads: int = 10
     pixel_depth: int = 4
     pixel_ffn_hidden_size: int = 64
+
+
+def layer(kind, *args, operations=None, **kw):
+    """nn.Linear or nn.RMSNorm: torch's, looked up per call since Forge Neo swaps them while it builds, or those of a
+    ComfyUI operations class, which come with dtype and device."""
+    return getattr(operations or nn, kind)(*args, **kw)
 
 
 def rotation(angles):
@@ -124,9 +131,9 @@ def attention(q, k, v, mask=None, transformer_options=None):
 class SwiGLU(nn.Module):
     def __init__(self, dim, hidden, **kw):
         super().__init__()
-        self.w1 = nn.Linear(dim, hidden, bias=False, **kw)
-        self.w3 = nn.Linear(dim, hidden, bias=False, **kw)
-        self.w2 = nn.Linear(hidden, dim, bias=False, **kw)
+        self.w1 = layer("Linear", dim, hidden, bias=False, **kw)
+        self.w3 = layer("Linear", dim, hidden, bias=False, **kw)
+        self.w2 = layer("Linear", hidden, dim, bias=False, **kw)
 
     def forward(self, x):
         return self.w2(F.silu(self.w1(x)).mul_(self.w3(x)))
@@ -138,10 +145,10 @@ class SelfAttention(nn.Module):
         self.num_heads = heads
         self.qk_norm = qk_norm
         self.head_dim = dim // heads
-        self.qkv = nn.Linear(dim, 3 * dim, bias=False, **kw)
-        self.q_norm = nn.RMSNorm(self.head_dim, eps=eps, **kw) if qk_norm else nn.Identity()
-        self.k_norm = nn.RMSNorm(self.head_dim, eps=eps, **kw) if qk_norm else nn.Identity()
-        self.proj = nn.Linear(dim, dim, **kw)
+        self.qkv = layer("Linear", dim, 3 * dim, bias=False, **kw)
+        self.q_norm = layer("RMSNorm", self.head_dim, eps=eps, **kw) if qk_norm else nn.Identity()
+        self.k_norm = layer("RMSNorm", self.head_dim, eps=eps, **kw) if qk_norm else nn.Identity()
+        self.proj = layer("Linear", dim, dim, **kw)
 
     def forward(self, x, rope=None, mask=None, transformer_options=None):
         batch, tokens, _ = x.shape
@@ -156,11 +163,11 @@ class SelfAttention(nn.Module):
 class AdapterBlock(nn.Module):
     def __init__(self, dim, heads, ffn_hidden, eps, layerwise=False, **kw):
         super().__init__()
-        self.norm1 = nn.RMSNorm(dim, eps=eps, **kw)
+        self.norm1 = layer("RMSNorm", dim, eps=eps, **kw)
         self.attn = SelfAttention(dim, heads, eps, qk_norm=not layerwise, **kw)
-        self.norm2 = nn.RMSNorm(dim, eps=eps, **kw)
+        self.norm2 = layer("RMSNorm", dim, eps=eps, **kw)
         if layerwise:
-            self.mlp = nn.Sequential(nn.Linear(dim, ffn_hidden, **kw), nn.SiLU(), nn.Linear(ffn_hidden, dim, **kw))
+            self.mlp = nn.Sequential(layer("Linear", dim, ffn_hidden, **kw), nn.SiLU(), layer("Linear", ffn_hidden, dim, **kw))
         else:
             self.mlp = SwiGLU(dim, ffn_hidden, **kw)
 
@@ -172,10 +179,10 @@ class AdapterBlock(nn.Module):
 class TextRefiner(nn.Module):
     def __init__(self, cfg, **kw):
         super().__init__()
-        self.proj = nn.Linear(cfg.text_dim, cfg.hidden_size, **kw)
+        self.proj = layer("Linear", cfg.text_dim, cfg.hidden_size, **kw)
         self.blocks = nn.ModuleList([AdapterBlock(cfg.hidden_size, cfg.num_heads, cfg.refiner_ffn_hidden_size, cfg.norm_eps, **kw)
                                      for _ in range(2)])
-        self.norm = nn.RMSNorm(cfg.hidden_size, eps=cfg.norm_eps, **kw)
+        self.norm = layer("RMSNorm", cfg.hidden_size, eps=cfg.norm_eps, **kw)
 
     def forward(self, x, mask):
         # Every padding query retains its diagonal, matching upstream.
@@ -193,7 +200,7 @@ class LayerwiseTextEmbedder(nn.Module):
         super().__init__()
         self.layer_blocks = nn.ModuleList([AdapterBlock(cfg.text_dim, cfg.text_lap_num_heads, cfg.text_lap_ffn_hidden_size,
                                                         cfg.norm_eps, layerwise=True, **kw) for _ in range(2)])
-        self.layer_pool = nn.Linear(cfg.text_lap_num_layers, 1, **kw)
+        self.layer_pool = layer("Linear", cfg.text_lap_num_layers, 1, **kw)
         self.refiner = TextRefiner(cfg, **kw)
 
     def forward(self, x, mask):
@@ -208,10 +215,8 @@ class LayerwiseTextEmbedder(nn.Module):
 class SharedBias(nn.Module):
     def __init__(self, dim, **kw):
         super().__init__()
-        kw.pop("device", None)
-        kw.pop("dtype", None)
         # zeros, not empty: the checkpoint overwrites it, and garbage memory must never reach a forward
-        self.bias = nn.Parameter(torch.zeros(6 * dim))
+        self.bias = nn.Parameter(torch.zeros(6 * dim, dtype=kw.get("dtype"), device=kw.get("device")))
 
     def forward(self, modulation):
         return modulation + kernels.cast_to(self.bias, dtype=modulation.dtype, device=modulation.device)
@@ -226,10 +231,10 @@ class JointAttention(nn.Module):
         self.head_dim = dim // cfg.num_heads
         for stream in ("x", "y"):
             for projection, heads in (("q", self.num_heads), ("k", self.num_kv_heads), ("v", self.num_kv_heads)):
-                setattr(self, f"{projection}_proj_{stream}", nn.Linear(dim, heads * self.head_dim, bias=False, **kw))
-            setattr(self, f"q_norm_{stream}", nn.RMSNorm(self.head_dim, eps=cfg.norm_eps, **kw))
-            setattr(self, f"k_norm_{stream}", nn.RMSNorm(self.head_dim, eps=cfg.norm_eps, **kw))
-            setattr(self, f"proj_{stream}", nn.Linear(dim, dim, **kw))
+                setattr(self, f"{projection}_proj_{stream}", layer("Linear", dim, heads * self.head_dim, bias=False, **kw))
+            setattr(self, f"q_norm_{stream}", layer("RMSNorm", self.head_dim, eps=cfg.norm_eps, **kw))
+            setattr(self, f"k_norm_{stream}", layer("RMSNorm", self.head_dim, eps=cfg.norm_eps, **kw))
+            setattr(self, f"proj_{stream}", layer("Linear", dim, dim, **kw))
 
     def project(self, x, stream, rope):
         batch, tokens, _ = x.shape
@@ -256,14 +261,14 @@ class DualBlock(nn.Module):
         dim, eps = cfg.hidden_size, cfg.norm_eps
         for stream in ("x", "y"):
             for number in (1, 2):
-                setattr(self, f"norm_{stream}{number}", nn.RMSNorm(dim, eps=eps, **kw))
-            setattr(self, f"attn_gate_{stream}", nn.Linear(dim, dim, bias=False, **kw))
-            setattr(self, f"attn_post_norm_{stream}", nn.RMSNorm(dim, eps=eps, **kw))
+                setattr(self, f"norm_{stream}{number}", layer("RMSNorm", dim, eps=eps, **kw))
+            setattr(self, f"attn_gate_{stream}", layer("Linear", dim, dim, bias=False, **kw))
+            setattr(self, f"attn_post_norm_{stream}", layer("RMSNorm", dim, eps=eps, **kw))
             setattr(self, f"mlp_{stream}", SwiGLU(dim, cfg.ffn_hidden_size, **kw))
-            setattr(self, f"mlp_post_norm_{stream}", nn.RMSNorm(dim, eps=eps, **kw))
+            setattr(self, f"mlp_post_norm_{stream}", layer("RMSNorm", dim, eps=eps, **kw))
         self.attn = JointAttention(cfg, **kw)
-        self.adaln_img = SharedBias(dim)
-        self.adaln_txt = SharedBias(dim)
+        self.adaln_img = SharedBias(dim, **kw)
+        self.adaln_txt = SharedBias(dim, **kw)
 
     def forward(self, x, y, img_mod, txt_mod, rope_img, rope_txt, transformer_options):
         xs1, xc1, xg1, xs2, xc2, xg2 = self.adaln_img(img_mod).chunk(6, -1)
@@ -284,19 +289,19 @@ class SingleBlock(nn.Module):
         dim, eps = cfg.hidden_size, cfg.norm_eps
         self.num_heads, self.num_kv_heads = cfg.num_heads, cfg.num_kv_heads
         self.head_dim = dim // cfg.num_heads
-        self.norm1 = nn.RMSNorm(dim, eps=eps, **kw)
-        self.norm2 = nn.RMSNorm(dim, eps=eps, **kw)
-        self.q_proj = nn.Linear(dim, dim, bias=False, **kw)
-        self.k_proj = nn.Linear(dim, cfg.num_kv_heads * self.head_dim, bias=False, **kw)
-        self.v_proj = nn.Linear(dim, cfg.num_kv_heads * self.head_dim, bias=False, **kw)
-        self.q_norm = nn.RMSNorm(self.head_dim, eps=eps, **kw)
-        self.k_norm = nn.RMSNorm(self.head_dim, eps=eps, **kw)
-        self.attn_gate = nn.Linear(dim, dim, bias=False, **kw)
-        self.attn_proj = nn.Linear(dim, dim, **kw)
-        self.attn_post_norm = nn.RMSNorm(dim, eps=eps, **kw)
+        self.norm1 = layer("RMSNorm", dim, eps=eps, **kw)
+        self.norm2 = layer("RMSNorm", dim, eps=eps, **kw)
+        self.q_proj = layer("Linear", dim, dim, bias=False, **kw)
+        self.k_proj = layer("Linear", dim, cfg.num_kv_heads * self.head_dim, bias=False, **kw)
+        self.v_proj = layer("Linear", dim, cfg.num_kv_heads * self.head_dim, bias=False, **kw)
+        self.q_norm = layer("RMSNorm", self.head_dim, eps=eps, **kw)
+        self.k_norm = layer("RMSNorm", self.head_dim, eps=eps, **kw)
+        self.attn_gate = layer("Linear", dim, dim, bias=False, **kw)
+        self.attn_proj = layer("Linear", dim, dim, **kw)
+        self.attn_post_norm = layer("RMSNorm", dim, eps=eps, **kw)
         self.mlp = SwiGLU(dim, cfg.ffn_hidden_size, **kw)
-        self.mlp_post_norm = nn.RMSNorm(dim, eps=eps, **kw)
-        self.adaln = SharedBias(dim)
+        self.mlp_post_norm = layer("RMSNorm", dim, eps=eps, **kw)
+        self.adaln = SharedBias(dim, **kw)
 
     def forward(self, x, y, img_mod, txt_mod, rope_img, rope_txt, transformer_options):
         batch, n_text = x.shape[0], y.shape[1]
@@ -321,15 +326,15 @@ class PixelBlock(nn.Module):
         super().__init__()
         dim, count = cfg.pixel_hidden_size, cfg.patch_size ** 2
         self.count = count
-        self.norm1 = nn.RMSNorm(dim, eps=cfg.norm_eps, **kw)
-        self.norm2 = nn.RMSNorm(dim, eps=cfg.norm_eps, **kw)
-        self.adaln = nn.Linear(cfg.hidden_size, 4 * dim * count, **kw)
-        self.compress = nn.Linear(count * dim, cfg.pixel_attn_hidden_size, **kw)
-        self.expand = nn.Linear(cfg.pixel_attn_hidden_size, count * dim, **kw)
+        self.norm1 = layer("RMSNorm", dim, eps=cfg.norm_eps, **kw)
+        self.norm2 = layer("RMSNorm", dim, eps=cfg.norm_eps, **kw)
+        self.adaln = layer("Linear", cfg.hidden_size, 4 * dim * count, **kw)
+        self.compress = layer("Linear", count * dim, cfg.pixel_attn_hidden_size, **kw)
+        self.expand = layer("Linear", cfg.pixel_attn_hidden_size, count * dim, **kw)
         self.attn = SelfAttention(cfg.pixel_attn_hidden_size, cfg.pixel_num_heads, cfg.norm_eps, **kw)
         self.mlp = nn.Module()
-        self.mlp.fc1 = nn.Linear(dim, cfg.pixel_ffn_hidden_size, **kw)
-        self.mlp.fc2 = nn.Linear(cfg.pixel_ffn_hidden_size, dim, **kw)
+        self.mlp.fc1 = layer("Linear", dim, cfg.pixel_ffn_hidden_size, **kw)
+        self.mlp.fc2 = layer("Linear", cfg.pixel_ffn_hidden_size, dim, **kw)
 
     def forward(self, x, cond, rope, grid, transformer_options, compute=None):
         """x is the residual stream, kept in its own dtype (float32 under float16 compute, see IrisDiT); the
@@ -348,8 +353,9 @@ class PixelBlock(nn.Module):
 
 
 class IrisDiT(nn.Module):
-    def __init__(self, cfg=None, **config):
+    def __init__(self, cfg=None, operations=None, dtype=None, device=None, **config):
         super().__init__()
+        kw = {} if operations is None else {"operations": operations, "dtype": dtype, "device": device}
         if cfg is None:
             # Forge builds from the detected dit_config, which carries non-config tags such as "image_model"
             known = IrisConfig.__dataclass_fields__
@@ -357,20 +363,23 @@ class IrisDiT(nn.Module):
         self.cfg = cfg or config
         cfg = self.cfg
         self.s_embedder = nn.Module()
-        self.s_embedder.proj = nn.Linear(cfg.patch_size ** 2 * cfg.in_channels, cfg.hidden_size)
+        self.s_embedder.proj = layer("Linear", cfg.patch_size ** 2 * cfg.in_channels, cfg.hidden_size, **kw)
         self.t_embedder = nn.Module()
-        self.t_embedder.mlp = nn.Sequential(nn.Linear(256, cfg.hidden_size), nn.SiLU(), nn.Linear(cfg.hidden_size, cfg.hidden_size))
-        self.y_embedder = LayerwiseTextEmbedder(cfg)
-        self.y_pos_embedding = nn.Parameter(torch.zeros(1, cfg.text_len, cfg.hidden_size))
-        self.modulation_cores = nn.ModuleDict({f"adaln_{stream}": nn.Linear(cfg.hidden_size, 6 * cfg.hidden_size)
+        self.t_embedder.mlp = nn.Sequential(layer("Linear", 256, cfg.hidden_size, **kw), nn.SiLU(),
+                                            layer("Linear", cfg.hidden_size, cfg.hidden_size, **kw))
+        self.y_embedder = LayerwiseTextEmbedder(cfg, **kw)
+        self.y_pos_embedding = nn.Parameter(torch.zeros(1, cfg.text_len, cfg.hidden_size, dtype=kw.get("dtype"),
+                                                        device=kw.get("device")))
+        self.modulation_cores = nn.ModuleDict({f"adaln_{stream}": layer("Linear", cfg.hidden_size, 6 * cfg.hidden_size, **kw)
                                                for stream in ("img", "txt")})
-        self.blocks = nn.ModuleList([(DualBlock if i < cfg.dual_depth else SingleBlock)(cfg) for i in range(cfg.depth)])
+        self.blocks = nn.ModuleList([(DualBlock if i < cfg.dual_depth else SingleBlock)(cfg, **kw)
+                                     for i in range(cfg.depth)])
         self.pixel_embedder = nn.Module()
-        self.pixel_embedder.proj = nn.Linear(cfg.in_channels, cfg.pixel_hidden_size)
-        self.pixel_blocks = nn.ModuleList([PixelBlock(cfg) for _ in range(cfg.pixel_depth)])
+        self.pixel_embedder.proj = layer("Linear", cfg.in_channels, cfg.pixel_hidden_size, **kw)
+        self.pixel_blocks = nn.ModuleList([PixelBlock(cfg, **kw) for _ in range(cfg.pixel_depth)])
         self.final_layer = nn.Module()
-        self.final_layer.norm = nn.RMSNorm(cfg.pixel_hidden_size, eps=cfg.norm_eps)
-        self.final_layer.linear = nn.Linear(cfg.pixel_hidden_size, cfg.in_channels)
+        self.final_layer.norm = layer("RMSNorm", cfg.pixel_hidden_size, eps=cfg.norm_eps, **kw)
+        self.final_layer.linear = layer("Linear", cfg.pixel_hidden_size, cfg.in_channels, **kw)
 
     def preprocess_text(self, context, mask):
         """Raw Qwen3-VL layer states [B, T, layers, D] with their attention mask [B, T] -> the DiT's text stream
