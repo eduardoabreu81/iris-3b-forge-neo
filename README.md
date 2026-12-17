@@ -7,18 +7,19 @@
 <div align="center">
 
 [![Forge Neo](https://img.shields.io/badge/Forge-Neo-blue)](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo)
-[![Gradio](https://img.shields.io/badge/Gradio-4.40.0-orange)](https://gradio.app/)
-[![Version](https://img.shields.io/badge/Version-0.3.0-brightgreen)](https://github.com/eduardoabreu81/iris-3b-forge-neo)
+[![reForge](https://img.shields.io/badge/reForge-Gradio_6-blue)](https://github.com/Panchovix/stable-diffusion-webui-reForge)
+[![Gradio](https://img.shields.io/badge/Gradio-4.40_%7C_6-orange)](https://gradio.app/)
+[![Version](https://img.shields.io/badge/Version-0.4.0-brightgreen)](https://github.com/eduardoabreu81/iris-3b-forge-neo)
 [![License](https://img.shields.io/badge/License-AGPL--3.0-green.svg)](LICENSE)
 
-> **Extension for [Stable Diffusion WebUI Forge - Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo)**
+> **Extension for [Stable Diffusion WebUI Forge - Neo](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo) and [reForge](https://github.com/Panchovix/stable-diffusion-webui-reForge)**
 
 </div>
 
-Generate with **[Iris 3B](https://huggingface.co/speridlabs/iris-3b)** inside Forge Neo, using the checkpoint, preset and Generate button you already know - an image model that paints every pixel directly, with no VAE, plus 4× image restoration, depth maps and 4-step turbo images, even on 8 GB GPUs.
+Generate with **[Iris 3B](https://huggingface.co/speridlabs/iris-3b)** inside Forge Neo or reForge, using the checkpoint, settings and Generate button you already know - an image model that paints every pixel directly, with no VAE, plus 4× image restoration, depth maps and 4-step turbo images, even on 8 GB GPUs.
 
 > [!Important]
-> This extension requires an up-to-date **Forge Neo** (the `neo` branch). On an older version it stays disabled and tells you so in the console - Forge Neo itself keeps working as usual.
+> This extension requires an up-to-date **Forge Neo** (the `neo` branch) or an up-to-date **reForge** (the `main` branch). On an older version it stays disabled and tells you so in the console - the WebUI itself keeps working as usual.
 
 ---
 
@@ -26,6 +27,7 @@ Generate with **[Iris 3B](https://huggingface.co/speridlabs/iris-3b)** inside Fo
 
 - [What's New](#-whats-new)
 - [Features](#-features)
+- [reForge](#-reforge)
 - [Installation](#-installation)
 - [Recommended Settings](#%EF%B8%8F-recommended-settings)
 - [Tips](#-tips)
@@ -34,6 +36,12 @@ Generate with **[Iris 3B](https://huggingface.co/speridlabs/iris-3b)** inside Fo
 ---
 
 ## 🆕 What's New
+
+### v0.4.0 - Runs On reForge
+
+- **Runs on reForge** - the same install now also works on [reForge](https://github.com/Panchovix/stable-diffusion-webui-reForge) (Panchovix, Gradio 6): text to image, img2img, batches, the Turbo and upscaler LoRAs, **Restore x4** and **Depth**. No reForge file is changed
+- **Iris sampler and schedules on reForge** - **Iris DPM++ 2M**, **Iris** and **Iris Turbo** are added to its lists
+- **Forge Neo unchanged** - the same pictures as v0.3.0, pixel for pixel
 
 ### v0.3.0 - Forge Neo's New Presets
 
@@ -91,16 +99,30 @@ Full version history: [Changelog](https://github.com/eduardoabreu81/iris-3b-forg
 
 ### 🛡️ Safe by Design
 
-- Changes no Forge Neo file - remove the extension and everything is as it was
-- Checks your Forge Neo at startup and stays disabled if something it needs is missing
+- Changes no Forge Neo or reForge file - remove the extension and everything is as it was
+- Checks your WebUI at startup and stays disabled if something it needs is missing
 - Tells you what to change instead of making a wrong image - a depth checkpoint in txt2img, a setting Iris cannot use, a file made for another program
 - Other models are not affected
 
 ---
 
+## 🔁 reForge
+
+The extension also runs on **[reForge](https://github.com/Panchovix/stable-diffusion-webui-reForge)** (Panchovix, Gradio 6), which does not know Iris 3B: the extension adds the model, its sampler and its schedules, without changing any reForge file.
+
+- Put the files in the folders below, except the text encoder, which goes in `models/text_encoders` (with an "s"), and pick the checkpoint
+- With **Text Encoder** on **Automatic**, reForge looks for `qwen3vl_4b_fp8_scaled`; choose yours in that list if it is another one
+- **Restore x4** and **Depth** are in the same **Iris 3B** accordion in img2img
+- **Hires. fix** works there
+- At 50 steps the same seed gives nearly the same picture as on Forge Neo; with the Turbo LoRA it gives another composition
+
+More in the wiki: **[Iris 3B on reForge](https://github.com/eduardoabreu81/iris-3b-forge-neo/wiki/reForge)**.
+
+---
+
 ## 📦 Installation
 
-1. Open Forge Neo WebUI
+1. Open Forge Neo or reForge
 2. Go to **Extensions** → **Install from URL**
 3. Paste: `https://github.com/eduardoabreu81/iris-3b-forge-neo`
 4. Click **Install** and restart the WebUI
@@ -115,7 +137,7 @@ Full version history: [Changelog](https://github.com/eduardoabreu81/iris-3b-forg
 | Turbo checkpoint (optional) | [`iris-3b-turbo_int8_convrot`](https://huggingface.co/eduardoabreu81/iris-3b-turbo) (3.4 GB) or `iris-3b-turbo_bf16` (6.7 GB), with the Turbo LoRA built in: LCM, Iris Turbo schedule, 4 steps, CFG 1 | `models/Stable-diffusion` |
 | Depth checkpoint (optional) | [`iris-3b-depth_bf16`](https://huggingface.co/nynxz/iris-3b) or `iris-3b-depth_int8_convrot` | `models/Stable-diffusion` |
 
-6. Pick the **Iris 3B** UI preset (**iris** on an older Forge Neo), the checkpoint, and the text encoder under **VAE / Text Encoder**
+6. On Forge Neo, pick the **Iris 3B** UI preset (**iris** on an older Forge Neo), the checkpoint, and the text encoder under **VAE / Text Encoder**. On reForge, see [reForge](#-reforge)
 
 ---
 
@@ -133,9 +155,10 @@ Leave the **negative prompt** empty, and use about 1 megapixel with sides a mult
 
 ## 💡 Tips
 
-- Keep **Settings** → **VAE** → **VAE for Decoding** and **VAE for Encoding** on *Full* - Iris has no VAE, and the extension tells you if they are changed
+- On Forge Neo, keep **Settings** → **VAE** → **VAE for Decoding** and **VAE for Encoding** on *Full* - Iris has no VAE, and the extension tells you if they are changed
 - Small sizes such as 512x512 show square blocks - stay near 1 megapixel
-- **Hires. fix** is not supported yet - generate at the final size instead
+- At 50 steps, flat areas such as a clear sky can show a few faint 16-pixel squares, on both WebUIs. They are hard to see at normal size, and did not show in our 4-step pictures
+- **Hires. fix** is not supported yet on Forge Neo - generate at the final size instead
 - Prompts are read up to about 295 tokens; longer ones are cut
 - For **Restore x4**, write only the LoRA in the prompt: `<lora:iris-3b-upscaler_r128:1>`; with the official upscaler as the checkpoint, leave the prompt empty
 - **Restore x4** works best on pictures of 256 to 512 px; bigger ones take longer
@@ -143,7 +166,7 @@ Leave the **negative prompt** empty, and use about 1 megapixel with sides a mult
 - The official upscaler and the depth checkpoints only work with **Restore x4** and **Depth** - they cannot make new pictures
 - img2img variations come out sharper than the input even at low denoising; to enlarge or clean up a picture, use **Restore x4**
 - The Turbo LoRA follows backgrounds and styles less closely than the full 50 steps - use the base settings for the final picture
-- Before uninstalling, switch the UI preset to another one
+- On Forge Neo, before uninstalling, switch the UI preset to another one
 
 ---
 
