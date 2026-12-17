@@ -43,11 +43,6 @@ Generate with **[Iris 3B](https://huggingface.co/speridlabs/iris-3b)** inside Fo
 - **Iris sampler and schedules on reForge** - **Iris DPM++ 2M**, **Iris** and **Iris Turbo** are added to its lists
 - **Forge Neo unchanged** - the same pictures as v0.3.0, pixel for pixel
 
-### v0.3.0 - Forge Neo's New Presets
-
-- **Works with Forge Neo's new UI presets** - after Forge Neo's [presets update](https://github.com/Haoming02/sd-webui-forge-classic/pull/1680) the extension stayed disabled; it now loads on the new Forge Neo and on older ones. The preset is now called **Iris 3B** and shows in Forge's **Preset Editor**, where you can change it or save your own variants
-- **Base and Turbo suggestions for Model Profiles** - with [Model Profiles](https://github.com/eduardoabreu81/sd-model-profiles-neo) installed, a **Base** profile (Iris DPM++ 2M, Iris, 50 steps, CFG 3) and a **Turbo** profile for the Turbo checkpoint (LCM, Iris Turbo, 4 steps, CFG 1) are suggested
-
 Full version history: [Changelog](https://github.com/eduardoabreu81/iris-3b-forge-neo/wiki/Changelog) on the wiki.
 
 ---
